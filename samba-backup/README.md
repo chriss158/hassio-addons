@@ -55,4 +55,4 @@ Any kind of help or useful input/feedback is appreciated! Please also check the 
 
 [aarch64-shield]: https://img.shields.io/badge/aarch64-yes-green.svg
 [amd64-shield]: https://img.shields.io/badge/amd64-yes-green.svg
-[version]: https://img.shields.io/badge/version-v5.4.0-blue.svg
+[version]: https://img.shields.io/badge/version-v5.5.0-blue.svg
