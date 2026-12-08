@@ -113,6 +113,10 @@ The sensor includes the following attributes:
 - `total backups succeeded`: The total number of successful backups made with this app
 - `total backups failed`: The total number of failed backups
 - `last backup`: The date of the last successful backup
+- `last backup successful`: Whether the last backup run was successful (`true`/`false`)
+- `last log messages`: The log messages of the last backup run (one line per message with a `[YY-MM-DD HH:MM:SS]` timestamp, shortened to the last 20 lines / 2000 characters)
+
+All attributes are kept when the sensor returns to `IDLE` and survive a restart of the app.
 
 
 There is a known limitation that the sensor will be unavailable if you restart Home Assistant. This is caused by the way Home Assistant handles sensors which are not backed up by an entity, but instead come from an app or AppDaemon. You can easily fix that with the following blueprint:

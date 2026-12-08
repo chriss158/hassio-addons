@@ -4,7 +4,7 @@
 declare SAMBA_STATUS=(IDLE RUNNING SUCCEEDED FAILED)
 declare SENSOR_NAME="sensor.samba_backup"
 declare SENSOR_URL="/core/api/states/${SENSOR_NAME}"
-declare STORAGE_FILE="/backup/.samba_backup.sensor"
+declare STORAGE_FILE="/config/.samba_backup.sensor"
 
 declare CURRENT_STATUS
 
@@ -13,6 +13,8 @@ declare BACKUPS_REMOTE="0"
 declare TOTAL_SUCCESS="0"
 declare TOTAL_FAIL="0"
 declare LAST_BACKUP="never"
+declare LAST_BACKUP_SUCCESSFUL="false"
+declare LAST_LOG_MESSAGES=""
 
 
 # ------------------------------------------------------------------------------
@@ -44,11 +46,19 @@ function get-sensor {
         if result=$(echo "$storage" | jq -r ".attributes.last_backup" 2>/dev/null); then
             [[ "$result" != null ]] && LAST_BACKUP="$result"
         fi
+
+        if result=$(echo "$storage" | jq -r ".attributes.last_backup_successful" 2>/dev/null); then
+            [[ "$result" == true || "$result" == false ]] && LAST_BACKUP_SUCCESSFUL="$result"
+        fi
+
+        if result=$(echo "$storage" | jq -r ".attributes.last_log_messages // empty" 2>/dev/null); then
+            LAST_LOG_MESSAGES="$result"
+        fi
     fi
 
     bashio::log.debug "Backups local/remote: ${BACKUPS_LOCAL}/${BACKUPS_REMOTE}"
     bashio::log.debug "Total backups succeeded/failed: ${TOTAL_SUCCESS}/${TOTAL_FAIL}"
-    bashio::log.debug "Last backup: ${LAST_BACKUP}"
+    bashio::log.debug "Last backup: ${LAST_BACKUP} (successful: ${LAST_BACKUP_SUCCESSFUL})"
 
     return 0
 }
@@ -59,10 +69,12 @@ function get-sensor {
 # Arguments
 #  $1 The status
 #  $2 Whether to update all values
+#  $3 The log messages of the finished backup run (optional)
 # ------------------------------------------------------------------------------
 function update-sensor {
     local status=${1}
     local all=${2:-}
+    local messages=${3-}
     local data
     local response
 
@@ -85,10 +97,14 @@ function update-sensor {
         if [ "$CURRENT_STATUS" = "${SAMBA_STATUS[2]}" ]; then
             TOTAL_SUCCESS=$((TOTAL_SUCCESS + 1))
             LAST_BACKUP=$(date +'%Y-%m-%d %H:%M')
+            LAST_BACKUP_SUCCESSFUL="true"
         elif [ "$CURRENT_STATUS" = "${SAMBA_STATUS[3]}" ]; then
             TOTAL_FAIL=$((TOTAL_FAIL + 1))
+            LAST_BACKUP_SUCCESSFUL="false"
         fi
     fi
+
+    [ "${3+set}" = set ] && LAST_LOG_MESSAGES="$messages"
 
     data=$(jq -n \
     --arg s "$CURRENT_STATUS" \
@@ -97,6 +113,8 @@ function update-sensor {
     --arg ts "$TOTAL_SUCCESS" \
     --arg tf "$TOTAL_FAIL" \
     --arg lb "$LAST_BACKUP" \
+    --argjson lbs "$LAST_BACKUP_SUCCESSFUL" \
+    --arg llm "$LAST_LOG_MESSAGES" \
     '{
         "state": $s,
         "attributes": {
@@ -105,7 +123,9 @@ function update-sensor {
             "backups_remote": $br,
             "total_backups_succeeded": $ts,
             "total_backups_failed": $tf,
-            "last_backup": $lb
+            "last_backup": $lb,
+            "last_backup_successful": $lbs,
+            "last_log_messages": $llm
         }
     }')
 

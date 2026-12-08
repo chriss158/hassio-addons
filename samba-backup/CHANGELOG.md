@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.5.0
+
+- Add sensor attributes `last_backup_successful` and `last_log_messages` with the result and log output of the last backup run
+- Log a clear error message if the backup could not be created or copied to the share
+- Store the sensor values in the app config folder instead of `/backup`
+
 ## 5.4.0
 
 **Breaking**: Support for the armhf, armv7 and i386 architectures has been dropped. Systems on these architectures will stay on 5.3.0.
