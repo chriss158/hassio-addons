@@ -19,7 +19,7 @@ stdin: true
 map:
   - addon_config:rw
   - backup:rw
-image: thomasmauerer/samba-backup-{arch}
+#image: thomasmauerer/samba-backup-{arch}
 init: false
 options:
   host: null
