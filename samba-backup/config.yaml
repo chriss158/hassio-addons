@@ -1,6 +1,6 @@
 ---
 name: Samba Backup
-version: 5.4.0
+version: 5.5.0
 slug: samba_backup
 description: Create backups and store them on a Samba share
 url: https://github.com/thomasmauerer/hassio-addons/tree/master/samba-backup
@@ -17,6 +17,7 @@ hassio_api: true
 hassio_role: manager
 stdin: true
 map:
+  - addon_config:rw
   - backup:rw
 image: thomasmauerer/samba-backup-{arch}
 init: false

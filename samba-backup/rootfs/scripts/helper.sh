@@ -1,6 +1,76 @@
 #!/command/with-contenv bashio
 # shellcheck shell=bash
 
+declare RUN_LOG_FILE="/tmp/samba_backup.run.log"
+declare RUN_LOG_ORIG_FD=""
+declare RUN_LOG_TEE_PID=""
+
+# ------------------------------------------------------------------------------
+# Start recording the log messages of a backup run.
+#
+# bashio writes all log messages to the file descriptor stored in $LOG_FD.
+# During the run, this descriptor is redirected to a tee which writes the
+# messages to the original output and additionally to the run log file.
+# ------------------------------------------------------------------------------
+function start-run-log {
+    : > "$RUN_LOG_FILE"
+
+    RUN_LOG_ORIG_FD="$LOG_FD"
+    exec {LOG_FD}> >(tee -a "$RUN_LOG_FILE" >&"$RUN_LOG_ORIG_FD")
+    RUN_LOG_TEE_PID=$!
+}
+
+# ------------------------------------------------------------------------------
+# Stop recording and restore the original log output.
+# Must not be called in a subshell.
+# ------------------------------------------------------------------------------
+function stop-run-log {
+    [ -z "$RUN_LOG_ORIG_FD" ] && return 0
+
+    exec {LOG_FD}>&-
+    LOG_FD="$RUN_LOG_ORIG_FD"
+    RUN_LOG_ORIG_FD=""
+
+    # make sure tee has written everything to the run log file
+    wait "$RUN_LOG_TEE_PID" 2>/dev/null
+    return 0
+}
+
+# ------------------------------------------------------------------------------
+# Read the recorded messages of the last run (without colors, log level and
+# debug messages), shortened to the last 20 lines and at most 2000 characters.
+#
+# Returns the messages on stdout, one per line: "[YY-MM-DD HH:MM:SS] message"
+# ------------------------------------------------------------------------------
+function read-run-log {
+    local messages=""
+    local max_chars=2000
+
+    if [ -f "$RUN_LOG_FILE" ]; then
+        # multi-line messages get the timestamp of the message they belong to
+        messages=$(sed -e "s/"$'\e'"\[[0-9;]*m//g" "$RUN_LOG_FILE" | awk '
+            /^\[[0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] [A-Z]+: / {
+                ts = substr($0, 1, 19)
+                rest = substr($0, 21)
+                level = rest
+                sub(/:.*/, "", level)
+                skip = (level == "DEBUG" || level == "TRACE")
+                if (!skip) print ts " " substr(rest, length(level) + 3)
+                next
+            }
+            !skip && ts != "" && NF { print ts " " $0 }
+        ' | tail -n 20)
+    fi
+
+    # drop the oldest lines until the limit is met
+    while (( ${#messages} > max_chars )) && [[ "$messages" == *$'\n'* ]]; do
+        messages=${messages#*$'\n'}
+    done
+    (( ${#messages} > max_chars )) && messages=${messages: -max_chars}
+
+    echo "$messages"
+}
+
 # ------------------------------------------------------------------------------
 # Create the backup name by replacing all name patterns.
 #

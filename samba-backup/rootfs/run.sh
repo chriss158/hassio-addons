@@ -15,15 +15,23 @@ function run-backup {
         # synchronize the backup routine
         flock -n -x 200 || { bashio::log.warning "Backup already running. Trigger ignored."; return 0; }
 
+        start-run-log
         bashio::log.info "Backup running ..."
         get-sensor
         update-sensor "${SAMBA_STATUS[1]}"
 
         # run entire backup steps
-        # shellcheck disable=SC2015
-        create-backup && copy-backup && cleanup-backups-local && cleanup-backups-remote \
-            && update-sensor "${SAMBA_STATUS[2]}" "ALL" \
-            || update-sensor "${SAMBA_STATUS[3]}" "ALL"
+        local status
+        if create-backup && copy-backup && cleanup-backups-local && cleanup-backups-remote; then
+            status="${SAMBA_STATUS[2]}"
+            bashio::log.info "Backup succeeded"
+        else
+            status="${SAMBA_STATUS[3]}"
+            bashio::log.error "Backup failed"
+        fi
+
+        stop-run-log
+        update-sensor "$status" "ALL" "$(read-run-log)"
 
         sleep 10
         update-sensor "${SAMBA_STATUS[0]}"

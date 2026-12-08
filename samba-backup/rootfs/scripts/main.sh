@@ -12,6 +12,8 @@ function create-backup {
     local args
     local addons
     local folders
+    local result
+    local message
 
     SNAP_NAME=$(generate-backup-name)
 
@@ -32,7 +34,17 @@ function create-backup {
 
     # run the command
     bashio::log.info "Creating backup \"${SNAP_NAME}\""
-    SLUG="$(ha backups new "${args[@]}" --raw-json | jq -r .data.slug)"
+    result="$(ha backups new "${args[@]}" --raw-json 2>&1)"
+    SLUG="$(echo "$result" | jq -r .data.slug 2>/dev/null)"
+
+    if [[ -z "$SLUG" || "$SLUG" = "null" ]]; then
+        SLUG="null"
+        message="$(echo "$result" | jq -r '.message // empty' 2>/dev/null)"
+        bashio::log.error "Backup could not be created: ${message:-$result}"
+        return 1
+    fi
+
+    bashio::log.info "Backup created: ${SNAP_NAME} (${SLUG})"
 }
 
 # ------------------------------------------------------------------------------
@@ -84,8 +96,13 @@ function copy-backup {
     if ! run-and-log "${SMB} -c 'cd \"${TARGET_DIR}\"; put ${SLUG}.tar ${store_name}'"; then
         bashio::log.warning "Could not copy backup ${SLUG} to share. Trying again ..."
         sleep 5
-        run-and-log "${SMB} -c 'cd \"${TARGET_DIR}\"; put ${SLUG}.tar ${store_name}'"
+        if ! run-and-log "${SMB} -c 'cd \"${TARGET_DIR}\"; put ${SLUG}.tar ${store_name}'"; then
+            bashio::log.error "Could not copy backup ${SLUG} to share //${HOST}"
+            return 1
+        fi
     fi
+
+    bashio::log.info "Backup copied to remote share"
 }
 
 # ------------------------------------------------------------------------------
